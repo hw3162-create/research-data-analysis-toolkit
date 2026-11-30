@@ -1,7 +1,3 @@
-# Analysis walkthroughs
+# Analysis notebooks
 
-The analysis notebooks will be added in stages. Suggested sequence:
-1. Exploratory data analysis
-2. Descriptive statistics and confidence intervals
-3. Hypothesis testing
-4. Correlation and regression
+Planned sequence: exploratory analysis; descriptive statistics and confidence intervals; hypothesis testing; correlation and regression.
