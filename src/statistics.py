@@ -52,11 +52,16 @@ def independent_t_test(group1, group2, equal_var=False):
 
 
 def paired_t_test(before, after):
-    """Test the mean of before-minus-after differences for matched observations.
+    """Test the mean of after-minus-before differences for matched observations.
+
+    The statistic is computed on ``after - before``: a positive value means
+    scores were higher on average in ``after`` (e.g. post-test > pre-test).
 
     Supply one-dimensional inputs in matching participant order.
     A NaN in either input removes the entire pair. At least two complete
-    pairs are required. Returns a SciPy result with statistic and pvalue.
+    pairs are required, and the differences must not all be identical
+    (the t statistic is undefined when they have zero variance).
+    Returns a SciPy result with statistic and pvalue.
     """
     before = np.asarray(before, dtype=float)
     after = np.asarray(after, dtype=float)
@@ -70,4 +75,10 @@ def paired_t_test(before, after):
         raise ValueError("At least two complete pairs are required.")
     if not (np.isfinite(before).all() and np.isfinite(after).all()):
         raise ValueError("Complete pairs must contain finite observations.")
-    return stats.ttest_rel(before, after)
+
+    differences = after - before
+    if np.all(differences == differences[0]):
+        raise ValueError(
+            "All paired differences are identical, so the t statistic is undefined."
+        )
+    return stats.ttest_rel(after, before)
