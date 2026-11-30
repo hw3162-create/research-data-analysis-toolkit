@@ -1,2 +1,22 @@
 # research-data-analysis-toolkit
 Python toolkit for reproducible statistical analysis and research data visualization.
+
+## Paired pre/post scores
+
+Use paired observations when the same students complete a pre-test and a
+post-test. Arrange both lists in the same student order. The test drops a
+student's entire pair if either score is missing (`float("nan")`).
+
+```python
+from src.statistics import paired_t_test
+
+pre = [65, 71, 74, 80, 68]
+post = [72, 73, 79, 79, 74]
+result = paired_t_test(pre, post)
+print(result.statistic, result.pvalue)
+```
+
+The statistic uses pre minus post, so a negative value corresponds to
+higher scores on average after the intervention. The two-sided test
+assumes independent pairs and, for small samples, approximately normally
+distributed differences.
