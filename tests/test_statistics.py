@@ -47,10 +47,16 @@ def test_ci_rejects_infinity():
 
 def test_paired_t_test_omits_entire_incomplete_pairs():
     result = paired_t_test([1, np.nan, 99, 5, 6], [3, 88, np.nan, 6, 10])
-    expected = stats.ttest_rel([1, 5, 6], [3, 6, 10])
+    expected = stats.ttest_rel([3, 6, 10], [1, 5, 6])
     assert result.statistic == pytest.approx(expected.statistic)
     assert result.pvalue == pytest.approx(expected.pvalue)
-    assert result.statistic < 0
+
+
+def test_paired_t_test_positive_when_after_is_higher():
+    pre = [65, 71, 74, 80, 68]
+    post = [72, 73, 79, 79, 74]
+    assert paired_t_test(pre, post).statistic > 0
+    assert paired_t_test(post, pre).statistic < 0
 
 
 @pytest.mark.parametrize(
@@ -60,6 +66,8 @@ def test_paired_t_test_omits_entire_incomplete_pairs():
         ([[1, 2]], [[2, 3]], "one-dimensional"),
         ([np.nan, 2], [1, 2], "complete pairs"),
         ([1, np.inf], [2, 3], "finite"),
+        ([1, 2, 3], [4, 5, 6], "identical"),
+        ([1, 2, 3], [1, 2, 3], "identical"),
     ],
 )
 def test_paired_t_test_rejects_invalid_samples(before, after, message):
