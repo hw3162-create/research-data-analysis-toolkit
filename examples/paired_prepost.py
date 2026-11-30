@@ -29,7 +29,7 @@ def main():
     complete = scores.dropna(subset=["pre", "post"])
     changes = complete["post"] - complete["pre"]
     mean, lower, upper = mean_confidence_interval(changes)
-    result = paired_t_test(complete["post"], complete["pre"])
+    result = paired_t_test(complete["pre"], complete["post"])
 
     print(f"Complete pairs: {len(complete)}/{len(scores)}")
     print(f"Mean change (post − pre): {mean:.2f} points")
