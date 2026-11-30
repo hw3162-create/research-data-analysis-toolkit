@@ -16,10 +16,12 @@ result = paired_t_test(pre, post)
 print(result.statistic, result.pvalue)
 ```
 
-The statistic uses pre minus post, so a negative value corresponds to
-higher scores on average after the intervention. The two-sided test
-assumes independent pairs and, for small samples, approximately normally
-distributed differences.
+The statistic uses post minus pre (second argument minus first), so a
+positive value corresponds to higher scores on average after the
+intervention. The two-sided test assumes independent pairs and, for small
+samples, approximately normally distributed differences. If every student's
+change is identical, the t statistic is undefined and the function raises a
+`ValueError`.
 
 ### Run the complete example
 
