@@ -1,6 +1,6 @@
 # research-data-analysis-toolkit
 
-A small Python toolkit for **reproducible statistical analysis and visualization of research data**, with a worked example from education / learning analytics.
+A small Python toolkit for **reproducible statistical analysis and visualization of research data**, with worked examples from education and learning analytics: a simulated demo, real secondary-school grades (UCI), and an early-warning model for 27,000 online university students (OULAD).
 
 ## Goals
 
@@ -15,18 +15,22 @@ A small Python toolkit for **reproducible statistical analysis and visualization
 │   ├── generate_sample_data.py            # creates the simulated demo dataset (seed = 42)
 │   ├── student_performance_simulated.csv  # created by the script (not committed)
 │   ├── studentperformance.zip             # original UCI Student Performance download (CC BY 4.0)
+│   ├── open_university_..._dataset.zip    # OULAD, downloaded on first run (not committed: 45 MB)
 │   └── student-por.csv, student-mat.csv   # extracted from the zip on first run (not committed)
 ├── notebooks/
 │   ├── 01_student_performance_demo.ipynb  # end-to-end example on simulated data
-│   └── 02_uci_student_performance.ipynb   # same workflow on real UCI data
+│   ├── 02_uci_student_performance.ipynb   # same workflow on real UCI data
+│   └── 03_oulad_early_warning.ipynb       # early-warning model on OULAD
 ├── reports/
-│   ├── make_figures.py                    # recreates the SVG figures below
+│   ├── make_figures.py                    # recreates the UCI figures below
+│   ├── make_oulad_figures.py              # recreates the OULAD figures below
 │   ├── figures/                           # SVG figures shown in this README
 │   └── sample_report.md                   # research report template
 ├── src/
 │   ├── data_loading.py    # loads the UCI data from the included zip (or downloads it)
+│   ├── oulad.py           # loads OULAD and builds week-4 early-warning features
 │   ├── cleaning.py        # missingness summary, de-duplication, column-name cleanup
-│   ├── statistics.py      # descriptives, CIs, Welch t test, Cohen's d, Pearson r, OLS regression
+│   ├── statistics.py      # descriptives, CIs, t test, Cohen's d, correlation, OLS and logistic regression, AUC
 │   └── visualization.py   # histogram, scatterplot, grouped box plot
 └── tests/                 # pytest suite for every module
 ```
@@ -120,6 +124,35 @@ An OLS model of `G3` on all factors together (students with G3 > 0; earlier grad
 
 Past failures are the strongest and most consistent predictor in both courses, and absences matter in both. The large simple gap for students who plan higher education shrinks in Portuguese and disappears in Math once past failures are controlled for. All results are correlational.
 
+## Early-warning model: Open University Learning Analytics Dataset
+
+[`notebooks/03_oulad_early_warning.ipynb`](notebooks/03_oulad_early_warning.ipynb) asks a classic learning-analytics question: **using only the first four weeks of a module, can we identify students who will fail or withdraw?** It uses [OULAD](https://archive.ics.uci.edu/dataset/349/open+university+learning+analytics+dataset) (Kuzilek, Hlosta & Zdrahal, 2017; CC BY 4.0; DOI [10.24432/C5KK69](https://doi.org/10.24432/C5KK69)): 32,593 enrolments in 7 online modules with demographics, assessments and 10.6 million rows of daily clicks in the virtual learning environment (VLE).
+
+- **Sample:** 27,553 enrolments still registered at day 28 (44% later failed or withdrew). Students who left before day 28, half of all withdrawals, are already gone by the time such a model could run.
+- **Features before day 28:** VLE clicks, active days, whether an early assignment was missed and its score, plus area deprivation, prior education, study load and module.
+- **Validation:** logistic regression trained on the 2013B, 2013J and 2014B presentations and tested on the newest one, 2014J (9,219 students), as a school would use it.
+
+| Model (tested on 2014J) | AUC | Of the 20% flagged as highest risk, share who failed or withdrew |
+|---|---|---|
+| A: background only | 0.63 | 57% |
+| B: background + early engagement | 0.72 | 67% |
+| C: early engagement only | 0.71 | 66% |
+
+(41% of the test cohort failed or withdrew.)
+
+<p>
+  <img src="reports/figures/oulad_risk_by_clicks.svg" width="48%" alt="Share who failed or withdrew by quintile of early VLE clicks">
+  <img src="reports/figures/oulad_roc_test.svg" width="40%" alt="ROC curves of the three models on the 2014J test cohort">
+</p>
+
+<img src="reports/figures/oulad_odds_ratios.svg" width="70%" alt="Odds ratios of model B with 95% confidence intervals">
+
+- **Early engagement carries most of the signal.** With background held constant, missing an assignment due in the first four weeks multiplies the odds of failing or withdrawing by about 6 (odds ratio 6.3), and one SD more clicks, active days or early score lowers the odds by roughly 30-45%. Background adds little once engagement is known (AUC 0.71 to 0.72).
+- **A course-design change broke part of the model.** In 2014J, module BBB's first assignment counted for 0% of the grade (5% before). Scores on it fell from about 71 to 59 while fewer BBB students were at risk, so the model over-flagged BBB and overstated risk in the top deciles. Early-warning models need re-checking whenever assessment design changes, and recalibrating on recent cohorts.
+- Results are predictive, not causal, and a real system would also need checking for how it treats students from different backgrounds.
+
+The OULAD zip (45 MB) is not stored in the repository: `load_oulad()` uses a copy in `data/` or downloads it from UCI on first use.
+
 ## Running the tests
 
 ```bash
@@ -140,10 +173,16 @@ python -m pytest
 | | `cohens_d(a, b)` | Standardized mean difference (pooled SD) |
 | | `pearson_correlation(x, y)` | r, p value and n on complete pairs |
 | | `ols_regression(df, outcome, predictors, standardize=False)` | OLS coefficients, SE, p values, 95% CIs, R² |
+| | `logistic_regression(df, outcome, predictors, standardize=False)` | Logistic regression: coefficients, odds ratios, CIs, McFadden R² |
+| | `predict_logistic(model, df)` / `roc_auc(y, scores)` | Predicted probabilities / area under the ROC curve |
+| `oulad` | `load_oulad(data_dir, tables=None)` | Load OULAD tables straight from the zip (downloads it if missing) |
+| | `build_early_warning_features(tables, cutoff_day=28)` | One row per enrolment with features known before the cutoff |
+| | `prepare_model_data(features, test_presentation)` | Train/test split, fill-ins and scaling learned from training data only |
 | `visualization` | `histogram`, `scatterplot`, `boxplot_by_group` | Return matplotlib figures |
 
 ## Roadmap
 
 - Regression diagnostics (residual plots, multicollinearity checks)
 - Chi-square test for categorical variables
-- Analysis of the Open University Learning Analytics Dataset (OULAD)
+- Fairness checks for the early-warning model (performance by deprivation band and prior education)
+- Recalibration of predicted risk on recent cohorts
