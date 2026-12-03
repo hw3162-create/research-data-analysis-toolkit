@@ -6,4 +6,6 @@
 
 - `03_oulad_early_warning.ipynb`: an early-warning model on the Open University Learning Analytics Dataset: features from the first four weeks, logistic regression trained on earlier cohorts and tested on the newest one, and what made it over-predict.
 
+- `04_oulad_fairness.ipynb`: a fairness check of that model: whether it works equally well for students from more and less deprived areas and with different prior education, and what changes when the background variables are left out.
+
 Run the notebooks from the repository root or from this folder; both work.
