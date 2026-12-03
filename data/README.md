@@ -17,6 +17,15 @@ UCI Student Performance dataset: grades and survey data for students in two Port
 - License: CC BY 4.0
 - The original UCI download is included as `data/studentperformance.zip` (unchanged; redistributed under CC BY 4.0). `src/data_loading.py` extracts the CSVs from it, so no internet connection is needed; if the zip is missing it downloads the same file from UCI. The extracted CSVs are not committed. Files use `;` as the separator.
 
+## OULAD (Open University Learning Analytics Dataset)
+
+Enrolments, demographics, assessments and daily VLE clicks for 32,593 enrolments in 7 modules of The Open University (UK), 2013-2014.
+
+- Source: https://archive.ics.uci.edu/dataset/349/open+university+learning+analytics+dataset
+- Citation: Kuzilek, J., Hlosta, M., & Zdrahal, Z. (2017). Open University Learning Analytics dataset. *Scientific Data*, 4, 170171. https://doi.org/10.24432/C5KK69
+- License: CC BY 4.0. The data are anonymised by the publishers.
+- Not committed (45 MB zipped, 433 MB for the click table alone). `src/oulad.py` reads the tables straight from a zip in this folder, or downloads `open_university_learning_analytics_dataset.zip` from UCI on first use. Missing values are written as `?` in the files.
+
 ## Using your own data
 
 Use public, de-identified data only. Document the source, license, unit of analysis, variables and limitations here. Do not commit sensitive or identifiable data.
