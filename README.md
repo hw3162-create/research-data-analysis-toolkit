@@ -14,18 +14,21 @@ A small Python toolkit for **reproducible statistical analysis and visualization
 ├── data/
 │   ├── generate_sample_data.py            # creates the simulated demo dataset (seed = 42)
 │   ├── student_performance_simulated.csv  # created by the script (not committed)
-│   └── student-por.csv, student-mat.csv   # UCI data, downloaded on first run (not committed)
+│   ├── studentperformance.zip             # original UCI Student Performance download (CC BY 4.0)
+│   └── student-por.csv, student-mat.csv   # extracted from the zip on first run (not committed)
 ├── notebooks/
 │   ├── 01_student_performance_demo.ipynb  # end-to-end example on simulated data
 │   └── 02_uci_student_performance.ipynb   # same workflow on real UCI data
 ├── reports/
+│   ├── make_figures.py                    # recreates the SVG figures below
+│   ├── figures/                           # SVG figures shown in this README
 │   └── sample_report.md                   # research report template
 ├── src/
-│   ├── data_loading.py    # downloads and caches the UCI Student Performance data
+│   ├── data_loading.py    # loads the UCI data from the included zip (or downloads it)
 │   ├── cleaning.py        # missingness summary, de-duplication, column-name cleanup
-│   ├── statistics.py      # descriptives, CIs, Welch t test, Cohen's d, Pearson r
+│   ├── statistics.py      # descriptives, CIs, Welch t test, Cohen's d, Pearson r, OLS regression
 │   └── visualization.py   # histogram, scatterplot, grouped box plot
-└── tests/                 # pytest suite for all three modules
+└── tests/                 # pytest suite for every module
 ```
 
 ## Installation
@@ -76,7 +79,7 @@ The dataset is **simulated** with a fixed seed so that the whole workflow is rep
 
 ## Real-data analysis: UCI Student Performance
 
-[`notebooks/02_uci_student_performance.ipynb`](notebooks/02_uci_student_performance.ipynb) applies the same toolkit to the [UCI Student Performance dataset](https://archive.ics.uci.edu/dataset/320/student+performance) (Cortez & Silva, 2008; CC BY 4.0; DOI [10.24432/C5TG7T](https://doi.org/10.24432/C5TG7T)): real final grades (`G3`, 0 to 20) for 649 students in a Portuguese course, replicated on 395 students in a Math course. The data are downloaded automatically on the first run:
+[`notebooks/02_uci_student_performance.ipynb`](notebooks/02_uci_student_performance.ipynb) applies the same toolkit to the [UCI Student Performance dataset](https://archive.ics.uci.edu/dataset/320/student+performance) (Cortez & Silva, 2008; CC BY 4.0; DOI [10.24432/C5TG7T](https://doi.org/10.24432/C5TG7T)): real final grades (`G3`, 0 to 20) for 649 students in a Portuguese course, replicated on 395 students in a Math course. The original UCI zip is included in `data/`, so the analysis runs offline:
 
 ```python
 from src.data_loading import load_uci_student_performance
@@ -89,7 +92,33 @@ por = load_uci_student_performance("por")   # or "mat"
 | Weekly study time vs G3 | r = 0.25 | r = 0.10 |
 | Absences vs G3 (excluding G3 = 0) | r = -0.20 | r = -0.21 |
 
-**Data-quality finding:** every student with a final grade of 0 also has 0 recorded absences, which suggests these are students who left the course rather than students with perfect attendance. Including them hides the negative link between absences and grades (Math r = 0.03 with them, -0.21 without). The notebook reports both versions.
+<p>
+  <img src="reports/figures/uci_higher_boxplot.svg" width="48%" alt="Final grade by plan to pursue higher education">
+  <img src="reports/figures/uci_studytime_boxplot.svg" width="48%" alt="Final grade by weekly study time">
+</p>
+
+**Data-quality finding:** every student with a final grade of 0 also has 0 recorded absences (red point below), which suggests these are students who left the course rather than students with perfect attendance. Including them hides the negative link between absences and grades (Math r = 0.03 with them, -0.21 without). The notebook reports both versions.
+
+<img src="reports/figures/uci_absences_scatter.svg" width="70%" alt="Absences vs final grade, with G3 = 0 students highlighted">
+
+*Bubble size shows how many students share a value; 4 Math students with 40 or more absences are not shown.*
+
+### Multiple regression
+
+An OLS model of `G3` on all factors together (students with G3 > 0; earlier grades G1 and G2 deliberately excluded) shows which effects hold up when the others are controlled for:
+
+| Predictor | Portuguese: coef (p) | Math: coef (p) |
+|---|---|---|
+| Plans higher education | +1.73 (p < .001) | +0.11 (p = .90) |
+| Weekly study time (per category) | +0.44 (p < .001) | +0.28 (p = .15) |
+| Absences (per absence) | -0.08 (p < .001) | -0.07 (p < .001) |
+| Past class failures (per failure) | -1.30 (p < .001) | -1.20 (p < .001) |
+| School MS vs GP | -0.97 (p < .001) | -0.76 (p = .13) |
+| R² | 0.27 | 0.13 |
+
+<img src="reports/figures/uci_regression_coefficients.svg" width="75%" alt="Standardized regression coefficients for both courses">
+
+Past failures are the strongest and most consistent predictor in both courses, and absences matter in both. The large simple gap for students who plan higher education shrinks in Portuguese and disappears in Math once past failures are controlled for. All results are correlational.
 
 ## Running the tests
 
@@ -101,7 +130,7 @@ python -m pytest
 
 | Module | Function | What it does |
 |---|---|---|
-| `data_loading` | `load_uci_student_performance(subject, data_dir)` | Download (once) and load the UCI data |
+| `data_loading` | `load_uci_student_performance(subject, data_dir)` | Load the UCI data (from the included zip, or download it) |
 | `cleaning` | `missingness_summary(df)` | Missing count and percent per column |
 | | `drop_duplicate_rows(df)` | Remove exact duplicate rows |
 | | `standardize_column_names(df)` | Convert column names to `snake_case` |
@@ -110,11 +139,11 @@ python -m pytest
 | | `independent_t_test(a, b, equal_var=False)` | Welch (default) or Student t test |
 | | `cohens_d(a, b)` | Standardized mean difference (pooled SD) |
 | | `pearson_correlation(x, y)` | r, p value and n on complete pairs |
+| | `ols_regression(df, outcome, predictors, standardize=False)` | OLS coefficients, SE, p values, 95% CIs, R² |
 | `visualization` | `histogram`, `scatterplot`, `boxplot_by_group` | Return matplotlib figures |
 
 ## Roadmap
 
-- Regression helpers (OLS with controls) and assumption checks
+- Regression diagnostics (residual plots, multicollinearity checks)
 - Chi-square test for categorical variables
-- Multiple regression on the UCI data
 - Analysis of the Open University Learning Analytics Dataset (OULAD)
