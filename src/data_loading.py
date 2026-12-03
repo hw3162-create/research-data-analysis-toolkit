@@ -29,13 +29,25 @@ def _find_csv_in_zip(zip_bytes: bytes, filename: str) -> bytes:
     raise FileNotFoundError(f"{filename} not found in the zip archive")
 
 
+def _from_local_zip(data_dir: Path, filename: str):
+    """Return ``filename`` from the first zip in ``data_dir`` that contains it, or None."""
+    for zip_path in sorted(data_dir.glob("*.zip")):
+        try:
+            return _find_csv_in_zip(zip_path.read_bytes(), filename)
+        except (FileNotFoundError, zipfile.BadZipFile):
+            continue
+    return None
+
+
 def load_uci_student_performance(subject: str = "por", data_dir="data") -> pd.DataFrame:
     """Load the UCI Student Performance dataset (Cortez & Silva, 2008).
 
     Parameters
     ----------
     subject : "por" (Portuguese, 649 students) or "mat" (Math, 395 students)
-    data_dir : folder where the CSV is cached after the first download
+    data_dir : folder where the CSV is cached. If a copy of the UCI zip is in this
+        folder (the repository includes one), the CSV is extracted from it;
+        otherwise it is downloaded from UCI.
 
     Source: https://archive.ics.uci.edu/dataset/320/student+performance
     License: CC BY 4.0. DOI: 10.24432/C5TG7T
@@ -47,8 +59,10 @@ def load_uci_student_performance(subject: str = "por", data_dir="data") -> pd.Da
     path = Path(data_dir) / filename
 
     if not path.exists():
-        with urllib.request.urlopen(UCI_STUDENT_URL, timeout=60) as response:
-            csv_bytes = _find_csv_in_zip(response.read(), filename)
+        csv_bytes = _from_local_zip(Path(data_dir), filename)
+        if csv_bytes is None:
+            with urllib.request.urlopen(UCI_STUDENT_URL, timeout=60) as response:
+                csv_bytes = _find_csv_in_zip(response.read(), filename)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(csv_bytes)
 
