@@ -34,6 +34,16 @@ LABELS = {
 }
 
 
+def _hoist_marker_style(match):
+    """Move a style shared by every marker in a group onto the group (markers inherit it)."""
+    uses = match.group(2)
+    styles = set(re.findall(r' style="([^"]*)"', uses))
+    if len(styles) != 1 or uses.count("<use") < 20:
+        return match.group(0)
+    style = styles.pop()
+    return f'<g clip-path="{match.group(1)}" style="{style}">' + uses.replace(f' style="{style}"', "") + "</g>"
+
+
 def save(fig, name):
     """Save as SVG, minified (fewer decimals, no boilerplate) to keep the files small."""
     buf = io.StringIO()
@@ -45,6 +55,7 @@ def save(fig, name):
     svg = re.sub(r"font-family: [^;\"]*", "font-family: sans-serif", svg)  # short font list
     svg = re.sub(r">\s+<", "><", svg)  # whitespace between tags
     svg = re.sub(r"\s*\n\s*", " ", svg)  # newlines inside path data
+    svg = re.sub(r'<g clip-path="([^"]*)">((?:<use [^>]*/>)+)</g>', _hoist_marker_style, svg)
     (OUT / name).write_text(svg)
     print("wrote", OUT / name)
 
