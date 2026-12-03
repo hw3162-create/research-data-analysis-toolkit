@@ -13,12 +13,15 @@ A small Python toolkit for **reproducible statistical analysis and visualization
 ```
 ├── data/
 │   ├── generate_sample_data.py            # creates the simulated demo dataset (seed = 42)
-│   └── student_performance_simulated.csv  # created by the script (not committed)
+│   ├── student_performance_simulated.csv  # created by the script (not committed)
+│   └── student-por.csv, student-mat.csv   # UCI data, downloaded on first run (not committed)
 ├── notebooks/
-│   └── 01_student_performance_demo.ipynb  # end-to-end example analysis
+│   ├── 01_student_performance_demo.ipynb  # end-to-end example on simulated data
+│   └── 02_uci_student_performance.ipynb   # same workflow on real UCI data
 ├── reports/
 │   └── sample_report.md                   # research report template
 ├── src/
+│   ├── data_loading.py    # downloads and caches the UCI Student Performance data
 │   ├── cleaning.py        # missingness summary, de-duplication, column-name cleanup
 │   ├── statistics.py      # descriptives, CIs, Welch t test, Cohen's d, Pearson r
 │   └── visualization.py   # histogram, scatterplot, grouped box plot
@@ -71,6 +74,23 @@ print(cohens_d(prep, no_prep))             # effect size
 
 The dataset is **simulated** with a fixed seed so that the whole workflow is reproducible; the numbers illustrate the method, not real-world findings. Run the notebook to see the plots.
 
+## Real-data analysis: UCI Student Performance
+
+[`notebooks/02_uci_student_performance.ipynb`](notebooks/02_uci_student_performance.ipynb) applies the same toolkit to the [UCI Student Performance dataset](https://archive.ics.uci.edu/dataset/320/student+performance) (Cortez & Silva, 2008; CC BY 4.0; DOI [10.24432/C5TG7T](https://doi.org/10.24432/C5TG7T)): real final grades (`G3`, 0 to 20) for 649 students in a Portuguese course, replicated on 395 students in a Math course. The data are downloaded automatically on the first run:
+
+```python
+from src.data_loading import load_uci_student_performance
+por = load_uci_student_performance("por")   # or "mat"
+```
+
+| Question | Portuguese (n = 649) | Math (n = 395) |
+|---|---|---|
+| Students planning higher education vs not | +3.5 points, d = 1.14, p < .001 | +3.8 points, d = 0.84, p = .002 |
+| Weekly study time vs G3 | r = 0.25 | r = 0.10 |
+| Absences vs G3 (excluding G3 = 0) | r = -0.20 | r = -0.21 |
+
+**Data-quality finding:** every student with a final grade of 0 also has 0 recorded absences, which suggests these are students who left the course rather than students with perfect attendance. Including them hides the negative link between absences and grades (Math r = 0.03 with them, -0.21 without). The notebook reports both versions.
+
 ## Running the tests
 
 ```bash
@@ -81,6 +101,7 @@ python -m pytest
 
 | Module | Function | What it does |
 |---|---|---|
+| `data_loading` | `load_uci_student_performance(subject, data_dir)` | Download (once) and load the UCI data |
 | `cleaning` | `missingness_summary(df)` | Missing count and percent per column |
 | | `drop_duplicate_rows(df)` | Remove exact duplicate rows |
 | | `standardize_column_names(df)` | Convert column names to `snake_case` |
@@ -95,4 +116,5 @@ python -m pytest
 
 - Regression helpers (OLS with controls) and assumption checks
 - Chi-square test for categorical variables
-- Apply the toolkit to a public education dataset
+- Multiple regression on the UCI data
+- Analysis of the Open University Learning Analytics Dataset (OULAD)
