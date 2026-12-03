@@ -15,7 +15,7 @@ UCI Student Performance dataset: grades and survey data for students in two Port
 - Source: https://archive.ics.uci.edu/dataset/320/student+performance
 - Citation: Cortez, P. (2008). Student Performance [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5TG7T
 - License: CC BY 4.0
-- Downloaded automatically by `src/data_loading.py` and not committed to this repository. Files use `;` as the separator.
+- The original UCI download is included as `data/studentperformance.zip` (unchanged; redistributed under CC BY 4.0). `src/data_loading.py` extracts the CSVs from it, so no internet connection is needed; if the zip is missing it downloads the same file from UCI. The extracted CSVs are not committed. Files use `;` as the separator.
 
 ## Using your own data
 
