@@ -1,4 +1,4 @@
-"""Create the OULAD early-warning SVG figures shown in the README.
+"""Create the OULAD early-warning and fairness SVG figures shown in the README.
 
 Needs the OULAD zip in data/ (or downloads it from UCI, about 45 MB). Usage from the repository root:
     python reports/make_oulad_figures.py
@@ -16,10 +16,14 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from src.fairness import group_metrics  # noqa: E402
 from src.oulad import (  # noqa: E402
     BACKGROUND,
+    EDUCATION_GROUPS,
     ENGAGEMENT,
+    IMD_QUINTILES,
     MODULE_DUMMIES,
+    add_fairness_groups,
     build_early_warning_features,
     load_oulad,
     prepare_model_data,
@@ -102,6 +106,59 @@ def odds_ratio_plot(model):
     return fig
 
 
+FAIRNESS_MODELS = {"B: background + engagement": "tab:orange", "C: engagement only": "tab:green"}
+GROUPINGS = [("imd_quintile", IMD_QUINTILES, "Area deprivation (IMD)"),
+             ("education_group", EDUCATION_GROUPS, "Prior education")]
+
+
+def _fairness_tables(test, scores):
+    """group_metrics for each grouping and model, with the top 20% of each model flagged."""
+    tables = {}
+    for name in FAIRNESS_MODELS:
+        threshold = np.quantile(scores[name], 0.8)
+        for column, order, _ in GROUPINGS:
+            table = group_metrics(test["at_risk"], scores[name], test[column], threshold, n_boot=500, seed=0)
+            tables[name, column] = table.loc[order]
+    return tables
+
+
+def fairness_tpr(tables):
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.9), sharex=True)
+    for ax, (column, order, title) in zip(axes, GROUPINGS):
+        for k, (name, color) in enumerate(FAIRNESS_MODELS.items()):
+            t = tables[name, column]
+            y = np.arange(len(order)) + (k - 0.5) * 0.25
+            ax.errorbar(t["tpr"] * 100, y, xerr=[(t["tpr"] - t["tpr_ci_low"]) * 100, (t["tpr_ci_high"] - t["tpr"]) * 100],
+                        fmt="o", color=color, capsize=3, label=name)
+        ax.set_yticks(range(len(order)))
+        ax.set_yticklabels([o.replace(" (", "\n(") for o in order], fontsize=8)
+        ax.invert_yaxis()
+        ax.set(title=title, xlabel="At-risk students flagged (%, 95% CI)", xlim=(10, 50))
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=2, fontsize=8, frameon=False)
+    fig.suptitle("Test cohort 2014J, top 20% flagged: who among the at-risk students gets flagged?", fontsize=10)
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    return fig
+
+
+def fairness_calibration(tables):
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.6), sharey=True)
+    for ax, (column, order, title) in zip(axes, GROUPINGS):
+        x = np.arange(len(order))
+        observed = tables[next(iter(FAIRNESS_MODELS)), column]["base_rate"] * 100
+        ax.bar(x, observed, color="lightgray", label="Observed")
+        for name, color in FAIRNESS_MODELS.items():
+            ax.plot(x, tables[name, column]["mean_predicted"] * 100, "o-", color=color, label=f"Predicted, {name}")
+        ax.set_xticks(x)
+        ax.set_xticklabels([o.replace(" (", "\n(") for o in order], fontsize=8)
+        ax.set(title=title, ylim=(0, 70))
+    axes[0].set_ylabel("Failed or withdrew (%)")
+    axes[1].legend(fontsize=7, loc="upper right")
+    fig.suptitle("Test cohort 2014J: predicted vs observed risk by group", fontsize=10)
+    fig.tight_layout()
+    return fig
+
+
 def main():
     _figures.OUT.mkdir(parents=True, exist_ok=True)
     df = build_early_warning_features(load_oulad(ROOT / "data"), cutoff_day=28)
@@ -112,6 +169,10 @@ def main():
     save(risk_by_clicks(df), "oulad_risk_by_clicks.svg")
     save(roc_curves(test, scores), "oulad_roc_test.svg")
     save(odds_ratio_plot(fitted["B: background + engagement"]), "oulad_odds_ratios.svg")
+
+    tables = _fairness_tables(add_fairness_groups(test), scores)
+    save(fairness_tpr(tables), "oulad_fairness_tpr.svg")
+    save(fairness_calibration(tables), "oulad_fairness_calibration.svg")
 
 
 if __name__ == "__main__":
