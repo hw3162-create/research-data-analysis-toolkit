@@ -1,6 +1,7 @@
 """Statistical helpers that drop missing values (NaN) before computing."""
 
 import numpy as np
+import pandas as pd
 from scipy import stats
 
 
@@ -62,3 +63,50 @@ def pearson_correlation(x, y) -> dict:
 
     r, p_value = stats.pearsonr(x[mask], y[mask])
     return {"n": int(mask.sum()), "r": float(r), "p_value": float(p_value)}
+
+
+def ols_regression(df, outcome: str, predictors: list, standardize: bool = False) -> dict:
+    """Ordinary least squares regression of ``outcome`` on ``predictors``.
+
+    Predictors must be numeric (encode yes/no columns as 0/1 first). Rows with a
+    missing value in any used column are dropped. With ``standardize=True`` all
+    variables are converted to z-scores first, so slopes are standardized betas
+    that can be compared across predictors.
+
+    Returns a dict with ``table`` (coef, se, t, p, ci_low, ci_high per term),
+    ``n``, ``r2`` and ``adj_r2``.
+    """
+    data = df[[outcome, *predictors]].astype(float).dropna()
+    if standardize:
+        data = (data - data.mean()) / data.std(ddof=1)
+
+    y = data[outcome].to_numpy()
+    X = np.column_stack([np.ones(len(data)), data[predictors].to_numpy()])
+    n, k = X.shape
+    if n <= k:
+        raise ValueError("Need more observations than model terms.")
+    if np.linalg.matrix_rank(X) < k:
+        raise ValueError("Predictors are perfectly collinear.")
+
+    coef, *_ = np.linalg.lstsq(X, y, rcond=None)
+    residuals = y - X @ coef
+    df_resid = n - k
+    sigma2 = residuals @ residuals / df_resid
+    se = np.sqrt(np.diag(sigma2 * np.linalg.inv(X.T @ X)))
+    t_values = coef / se
+    p_values = 2 * stats.t.sf(np.abs(t_values), df_resid)
+    t_crit = stats.t.ppf(0.975, df_resid)
+
+    r2 = 1 - (residuals @ residuals) / ((y - y.mean()) @ (y - y.mean()))
+    table = pd.DataFrame(
+        {
+            "coef": coef,
+            "se": se,
+            "t": t_values,
+            "p": p_values,
+            "ci_low": coef - t_crit * se,
+            "ci_high": coef + t_crit * se,
+        },
+        index=["intercept", *predictors],
+    )
+    return {"table": table, "n": int(n), "r2": float(r2), "adj_r2": float(1 - (1 - r2) * (n - 1) / df_resid)}
