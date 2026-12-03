@@ -110,3 +110,108 @@ def ols_regression(df, outcome: str, predictors: list, standardize: bool = False
         index=["intercept", *predictors],
     )
     return {"table": table, "n": int(n), "r2": float(r2), "adj_r2": float(1 - (1 - r2) * (n - 1) / df_resid)}
+
+
+def logistic_regression(df, outcome: str, predictors: list, standardize: bool = False,
+                        max_iter: int = 100, tol: float = 1e-10) -> dict:
+    """Logistic regression of a 0/1 ``outcome`` on ``predictors``, fitted by maximum likelihood (IRLS).
+
+    Rows with a missing value in any used column are dropped. With ``standardize=True`` each
+    predictor is converted to a z-score first, so odds ratios are per standard deviation.
+
+    Returns a dict with ``table`` (coef, se, z, p, ci_low, ci_high, odds_ratio, or_ci_low,
+    or_ci_high per term), ``n``, ``events``, ``log_likelihood``, ``mcfadden_r2``, ``iterations``,
+    and what ``predict_logistic`` needs to score new rows.
+    """
+    data = df[[outcome, *predictors]].astype(float).dropna()
+    y = data[outcome].to_numpy()
+    if not set(np.unique(y)) <= {0.0, 1.0}:
+        raise ValueError("The outcome must be coded 0/1.")
+
+    means = data[predictors].mean()
+    sds = data[predictors].std(ddof=1)
+    if standardize:
+        if (sds == 0).any():
+            raise ValueError("A predictor has no variation, so it cannot be standardized.")
+        x = (data[predictors] - means) / sds
+    else:
+        x = data[predictors]
+    X = np.column_stack([np.ones(len(data)), x.to_numpy()])
+    n, k = X.shape
+    if np.linalg.matrix_rank(X) < k:
+        raise ValueError("Predictors are perfectly collinear.")
+
+    coef = np.zeros(k)
+    for iteration in range(1, max_iter + 1):
+        p = 1 / (1 + np.exp(-(X @ coef)))
+        w = np.clip(p * (1 - p), 1e-12, None)
+        step = np.linalg.solve(X.T @ (X * w[:, None]), X.T @ (y - p))
+        coef = coef + step
+        if np.max(np.abs(step)) < tol:
+            break
+    else:
+        raise RuntimeError("Did not converge; the outcome may be perfectly separated by a predictor.")
+
+    p = np.clip(1 / (1 + np.exp(-(X @ coef))), 1e-15, 1 - 1e-15)
+    w = p * (1 - p)
+    se = np.sqrt(np.diag(np.linalg.inv(X.T @ (X * w[:, None]))))
+    z = coef / se
+    z_crit = stats.norm.ppf(0.975)
+    log_lik = float(np.sum(y * np.log(p) + (1 - y) * np.log(1 - p)))
+    p0 = y.mean()
+    null_log_lik = float(len(y) * (p0 * np.log(p0) + (1 - p0) * np.log(1 - p0)))
+
+    table = pd.DataFrame(
+        {
+            "coef": coef,
+            "se": se,
+            "z": z,
+            "p": 2 * stats.norm.sf(np.abs(z)),
+            "ci_low": coef - z_crit * se,
+            "ci_high": coef + z_crit * se,
+        },
+        index=["intercept", *predictors],
+    )
+    table["odds_ratio"] = np.exp(table["coef"])
+    table["or_ci_low"] = np.exp(table["ci_low"])
+    table["or_ci_high"] = np.exp(table["ci_high"])
+    return {
+        "table": table,
+        "n": int(n),
+        "events": int(y.sum()),
+        "log_likelihood": log_lik,
+        "mcfadden_r2": 1 - log_lik / null_log_lik,
+        "iterations": iteration,
+        "predictors": list(predictors),
+        "standardize": standardize,
+        "means": means,
+        "sds": sds,
+    }
+
+
+def predict_logistic(model: dict, df) -> np.ndarray:
+    """Predicted probabilities from a ``logistic_regression`` result for the rows of ``df``.
+
+    Standardized models reuse the means and SDs of the data they were fitted on, so new
+    data are scaled the same way. Rows with a missing predictor get NaN.
+    """
+    x = df[model["predictors"]].astype(float)
+    if model["standardize"]:
+        x = (x - model["means"]) / model["sds"]
+    coef = model["table"]["coef"].to_numpy()
+    eta = coef[0] + x.to_numpy() @ coef[1:]
+    return 1 / (1 + np.exp(-eta))
+
+
+def roc_auc(y_true, scores) -> float:
+    """Area under the ROC curve: the chance that a random positive case scores above a random
+    negative one (ties count half). 0.5 is no better than chance, 1.0 is perfect ranking."""
+    y = np.asarray(y_true, dtype=float)
+    s = np.asarray(scores, dtype=float)
+    keep = ~(np.isnan(y) | np.isnan(s))
+    y, s = y[keep], s[keep]
+    n_pos, n_neg = int((y == 1).sum()), int((y == 0).sum())
+    if n_pos == 0 or n_neg == 0:
+        raise ValueError("Need at least one positive and one negative case.")
+    ranks = stats.rankdata(s)
+    return float((ranks[y == 1].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
