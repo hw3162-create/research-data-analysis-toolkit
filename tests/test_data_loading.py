@@ -41,3 +41,16 @@ def test_reads_cached_file_without_download(tmp_path):
 def test_rejects_unknown_subject():
     with pytest.raises(ValueError):
         load_uci_student_performance("bio")
+
+
+def test_uses_local_zip_without_network(tmp_path, monkeypatch):
+    inner = _zip({"student-por.csv": CSV})
+    (tmp_path / "student_performance.zip").write_bytes(_zip({"student.zip": inner}))
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("should not download when a local zip exists")
+
+    monkeypatch.setattr("urllib.request.urlopen", no_network)
+    df = load_uci_student_performance("por", data_dir=tmp_path)
+    assert len(df) == 2
+    assert (tmp_path / "student-por.csv").exists()
