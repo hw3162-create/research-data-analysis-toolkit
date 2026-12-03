@@ -4,3 +4,4 @@ __pycache__/
 .venv/
 data/student_performance_simulated.csv
 data/student-*.csv
+data/open_university_learning_analytics_dataset.zip
