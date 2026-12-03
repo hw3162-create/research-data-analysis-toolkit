@@ -22,7 +22,7 @@ from src.statistics import ols_regression  # noqa: E402
 from src.visualization import boxplot_by_group  # noqa: E402
 
 OUT = ROOT / "reports" / "figures"
-plt.rcParams.update({"svg.fonttype": "none", "font.size": 10, "figure.figsize": (6, 4)})
+plt.rcParams.update({"svg.fonttype": "none", "svg.hashsalt": "toolkit", "font.size": 10, "figure.figsize": (6, 4)})
 
 PREDICTORS = ["higher_yes", "studytime", "absences", "failures", "school_MS"]
 LABELS = {
@@ -35,11 +35,16 @@ LABELS = {
 
 
 def save(fig, name):
-    """Save as SVG, trimming coordinates to 2 decimals to keep the files small."""
+    """Save as SVG, minified (fewer decimals, no boilerplate) to keep the files small."""
     buf = io.StringIO()
     fig.savefig(buf, format="svg", metadata={"Date": None})
     plt.close(fig)
-    svg = re.sub(r"(\d+\.\d{2})\d+", r"\1", buf.getvalue())
+    svg = buf.getvalue()
+    svg = re.sub(r"(\d+\.\d{2})\d+", r"\1", svg)  # fewer decimals
+    svg = re.sub(r"<!DOCTYPE[^>]*>|<metadata>.*?</metadata>", "", svg, flags=re.S)  # drop boilerplate
+    svg = re.sub(r"font-family: [^;\"]*", "font-family: sans-serif", svg)  # short font list
+    svg = re.sub(r">\s+<", "><", svg)  # whitespace between tags
+    svg = re.sub(r"\s*\n\s*", " ", svg)  # newlines inside path data
     (OUT / name).write_text(svg)
     print("wrote", OUT / name)
 
