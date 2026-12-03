@@ -157,3 +157,29 @@ def prepare_model_data(features: pd.DataFrame, test_presentation: str = "2014J")
         for col in _CONTINUOUS:
             d[col + "_z"] = (d[col] - means[col]) / sds[col]
     return train, test
+
+
+IMD_QUINTILES = ["0-20% (most deprived)", "20-40%", "40-60%", "60-80%", "80-100% (least deprived)"]
+EDUCATION_GROUPS = ["Below A Level", "A Level", "HE or higher"]
+_EDUCATION_TO_GROUP = {
+    "No Formal quals": "Below A Level",
+    "Lower Than A Level": "Below A Level",
+    "A Level or Equivalent": "A Level",
+    "HE Qualification": "HE or higher",
+    "Post Graduate Qualification": "HE or higher",
+}
+
+
+def add_fairness_groups(features: pd.DataFrame) -> pd.DataFrame:
+    """Add coarser group labels for checking a model across student backgrounds.
+
+    - ``imd_quintile``: area deprivation in fifths (two IMD deciles each), or "missing"
+    - ``education_group``: "Below A Level" (incl. no formal qualifications), "A Level",
+      "HE or higher" (incl. postgraduate); the smallest categories are merged so each group
+      has enough students for stable estimates
+    """
+    out = features.copy()
+    decile = out["imd_band"].replace({"10-20": "10-20%"}).map({b: i for i, b in enumerate(IMD_BANDS)})
+    out["imd_quintile"] = (decile // 2).map(dict(enumerate(IMD_QUINTILES))).fillna("missing")
+    out["education_group"] = out["highest_education"].map(_EDUCATION_TO_GROUP)
+    return out
