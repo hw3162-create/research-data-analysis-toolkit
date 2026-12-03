@@ -107,3 +107,19 @@ def test_prepare_model_data_learns_only_from_training_rows():
     assert test["module_CCC"].iloc[0] == 1 and test["module_BBB"].iloc[0] == 0
     assert train["log_clicks_z"].mean() == pytest.approx(0)
     assert test["log_clicks_z"].iloc[0] == pytest.approx((9 - 2) / 1)   # scaled with training mean and SD
+
+
+def test_add_fairness_groups():
+    from src.oulad import add_fairness_groups
+
+    df = pd.DataFrame({
+        "imd_band": ["0-10%", "10-20", "90-100%", "40-50%", None],
+        "highest_education": ["No Formal quals", "Lower Than A Level", "Post Graduate Qualification",
+                              "A Level or Equivalent", "HE Qualification"],
+    })
+    out = add_fairness_groups(df)
+    assert list(out["imd_quintile"]) == ["0-20% (most deprived)", "0-20% (most deprived)",
+                                         "80-100% (least deprived)", "40-60%", "missing"]
+    assert list(out["education_group"]) == ["Below A Level", "Below A Level", "HE or higher", "A Level",
+                                            "HE or higher"]
+    assert "imd_quintile" not in df.columns
